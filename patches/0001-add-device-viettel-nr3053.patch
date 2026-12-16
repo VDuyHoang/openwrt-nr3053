@@ -1,0 +1,58 @@
+From 99d8afd9e576d4d22c5c53e39038f6a001af73b7 Mon Sep 17 00:00:00 2001
+From: Hoang <vuduyhoang@gmail.com>
+Date: Thu, 10 Dec 2026 12:38:24 +0700
+Subject: [PATCH] - add device viettel,nr3053
+
+Signed-off-by: Hoang <vuduyhoang@gmail.com>
+---
+ .../filogic/base-files/etc/board.d/02_network   |  4 +++-
+ target/linux/mediatek/image/filogic.mk          | 17 +++++++++++++++++
+ 2 files changed, 20 insertions(+), 1 deletion(-)
+
+diff --git a/target/linux/mediatek/filogic/base-files/etc/board.d/02_network b/target/linux/mediatek/filogic/base-files/etc/board.d/02_network
+index e5a6a32d19..174eefeccc 100644
+--- a/target/linux/mediatek/filogic/base-files/etc/board.d/02_network
++++ b/target/linux/mediatek/filogic/base-files/etc/board.d/02_network
+@@ -69,8 +69,10 @@ mediatek_setup_interfaces()
+ 	routerich,ax3000|\
+ 	routerich,ax3000-ubootmod|\
+ 	routerich,be7200|\
++	sdmc,nr3053|\
+ 	tenbay,wr3000k|\
+-	teralink,tl3020-256mb)
++	teralink,tl3020-256mb|\
++	viettel,nr3053)
+ 		ucidef_set_interfaces_lan_wan "lan1 lan2 lan3" wan
+ 		;;
+ 	asus,tuf-ax4200|\
+diff --git a/target/linux/mediatek/image/filogic.mk b/target/linux/mediatek/image/filogic.mk
+index a1027bfc2c..8cc4b05486 100644
+--- a/target/linux/mediatek/image/filogic.mk
++++ b/target/linux/mediatek/image/filogic.mk
+@@ -3091,6 +3091,23 @@ define Device/ruijie_rg-x60-pro
+ endef
+ TARGET_DEVICES += ruijie_rg-x60-pro
+ 
++define Device/sdmc_nr3053
++  DEVICE_VENDOR := SDMC
++  DEVICE_MODEL := NR3053
++  DEVICE_DTS := mt7981b-sdmc-nr3053
++  DEVICE_DTS_DIR := ../dts
++  SUPPORTED_DEVICES := viettel,nr3053 sdmc,nr3053
++  UBINIZE_OPTS := -E 5
++  BLOCKSIZE := 128k
++  PAGESIZE := 2048
++  IMAGE_SIZE := 239616k
++  IMAGES += factory.bin
++  IMAGE/factory.bin := append-ubi | check-size
++  IMAGE/sysupgrade.bin := sysupgrade-tar | append-metadata
++  DEVICE_PACKAGES := kmod-mt7915e kmod-mt7981-firmware mt7981-wo-firmware
++endef
++TARGET_DEVICES += sdmc_nr3053
++
+ define Device/snr_snr-cpe-ax2
+   DEVICE_VENDOR := SNR
+   DEVICE_MODEL := SNR-CPE-AX2
+-- 
+2.52.0
+

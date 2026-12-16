@@ -1,0 +1,12 @@
+uci set network.wan=interface
+uci set network.wan.proto='pppoe'
+uci set network.wan.device='wan'
+uci set network.wan.username='t008_gftth_hoangvd83'
+uci set network.wan.password='R0S1KC'
+uci set network.wan.ipv6='auto'
+uci set network.wan.norelease='1'
+uci set network.wan.multipath='off'
+uci set network.wan.reqprefix='60'
+uci set network.wan.peerdns='0'
+uci set network.wan.sourcefilter='0'
+uci commit network

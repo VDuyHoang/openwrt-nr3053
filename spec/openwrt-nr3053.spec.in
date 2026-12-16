@@ -1,0 +1,55 @@
+%global commit @COMMIT@
+%global build_mode @BUILD_MODE@
+%global shortcommit %(c=%{commit}; echo ${c:0:7})
+
+%define debug_package %nil
+Name:           openwrt-nr3053
+Version:        @LATEST_RELEASE@
+
+%if "%{build_mode}" == "release"
+Release:    @AUTO_BUILD@%{dist}
+%else
+Release:    @AUTO_BUILD@.%{shortcommit}%{?dist}
+%endif
+
+Summary:    nr3053        
+
+License:    MIT        
+URL:        https://openwrt.com
+Source0:    openwrt-nr3053.tar
+BuildRequires:  autoconf, automake,binutils,bison,flex,gcc,gcc-c++,gdb,glibc-devel,libtool,make,pkgconf,clang,flex,bison,g++,gawk,gettext, git, python3, python3-setuptools, rsync, swig, unzip, file, wget, curl, time, perl, ecj, 
+BuildRequires:  elfutils-libelf-devel,ncurses-devel,openssl-devel,python3-devel,zlib-devel
+BuildRequires:  glibc-devel(x86-32), libstdc++(x86-32), libgcc(x86-32)
+
+%description
+Openwrt for nr3053
+
+%prep
+%autosetup -n openwrt-nr3053
+git clone https://github.com/openwrt/openwrt
+pushd openwrt
+git checkout %{commit}
+
+%build
+pushd openwrt
+./scripts/feeds update -a
+./scripts/feeds install -a
+../config.sh
+make defconfig
+make -j$(nproc)
+
+
+%install
+rm -rf $RPM_BUILD_ROOT
+%{__install} -p -d -m 0755 -p $RPM_BUILD_ROOT/var/www/openwrt/snapshot/%{version}
+pushd openwrt
+cp -rf bin/packages/aarch64_cortex-a53 $RPM_BUILD_ROOT/var/www/openwrt/snapshot/%{version}/aarch64_cortex-a53
+cp -rf bin/targets $RPM_BUILD_ROOT/var/www/openwrt/snapshot/%{version}/targets
+
+%files
+/var/www/openwrt/snapshot/%{version}/aarch64_cortex-a53/*
+/var/www/openwrt/snapshot/%{version}/targets
+
+%changelog
+* Sat Nov 28 2026 Hoang <vuduyhoang@gmail.com>
+- 
