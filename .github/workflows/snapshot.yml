@@ -107,19 +107,19 @@ jobs:
       - name: artifact initramfs
         uses: actions/upload-artifact@v7
         with:
-          name: openwrt-mediatek-filogic-sdmc_nr3053-initramfs-kernel.bin
+          name: snapshot-openwrt-mediatek-filogic-sdmc_nr3053-initramfs-kernel.bin
           path: openwrt/bin/targets/mediatek/filogic/openwrt-mediatek-filogic-sdmc_nr3053-initramfs-kernel.bin
           archive: false
       - name: artifact squashfs-sysupgrade
         uses: actions/upload-artifact@v7
         with:
-          name: openwrt-mediatek-filogic-sdmc_nr3053-squashfs-sysupgrade.bin
+          name: snapshot-openwrt-mediatek-filogic-sdmc_nr3053-squashfs-sysupgrade.bin
           path: openwrt/bin/targets/mediatek/filogic/openwrt-mediatek-filogic-sdmc_nr3053-squashfs-sysupgrade.bin
           archive: false
       - name: artifact squashfs-factory
         uses: actions/upload-artifact@v7
         with:
-          name: openwrt-mediatek-filogic-sdmc_nr3053-squashfs-factory.bin
+          name: snapshot-openwrt-mediatek-filogic-sdmc_nr3053-squashfs-factory.bin
           path: openwrt/bin/targets/mediatek/filogic/openwrt-mediatek-filogic-sdmc_nr3053-squashfs-factory.bin
           archive: false
       - name: artifact sha256sums
@@ -144,5 +144,5 @@ jobs:
       - name: artifact openwrt-nr3053.zip
         uses: actions/upload-artifact@v7
         with:
-          name: openwrt-nr3053.zip
+          name: snapshot-openwrt-nr3053.zip
           path: openwrt/bin/targets/mediatek/filogic/*.*      
