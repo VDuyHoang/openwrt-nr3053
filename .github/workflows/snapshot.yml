@@ -17,7 +17,7 @@ jobs:
           echo "wrtversion=$WRT_VERSION" >> $GITHUB_OUTPUT          
           WRT_MAJOR=$(echo $WRT_VERSION | cut -d"." -f 1,2)
           echo "wrtmajor=$WRT_MAJOR" >>$GITHUB_OUTPUT
-          SNAPSHOT_BRANCH=${WRT_MAJOR/v/openwrt-}
+          SNAPSHOT_BRANCH="${WRT_MAJOR/v/openwrt-}"
           echo "snapshotbranch=$SNAPSHOT_BRANCH">>$GITHUB_OUTPUT
   build-release-version:
     name: Build snapshot version
