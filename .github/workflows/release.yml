@@ -1,0 +1,164 @@
+name: Build Release firmware
+on:
+  schedule:
+    # Run at 6 AM UTC every day
+    - cron: "22 6 * * *"
+  workflow_dispatch:
+jobs:
+  check-latest-version:
+    name: check latest version available
+    outputs:
+      release: ${{ steps.check.outputs.release}}
+      wrtversion: ${{steps.check.outputs.wrtversion}}
+      wrtmajor: ${{steps.check.outputs.wrtmajor}}
+    runs-on: ubuntu-slim
+    steps:
+      - name: check latest version
+        id: check
+        run: |
+          WRT_VERSION=$(curl -fsSLI -o /dev/null -w '%{url_effective}' https://github.com/openwrt/openwrt/releases/latest | awk -F'/tag/' '{print $NF}')
+          echo "wrtversion=$WRT_VERSION" >> $GITHUB_OUTPUT
+          NR3053_VERSION=$(curl -fsSLI -o /dev/null -w '%{url_effective}' https://github.com/VDuyHoang/openwrt-nr3053/releases/latest | awk -F'/' '{print $8}')
+          [ "$WRT_VERSION" != "NR3053_VERSION" ] && RELEASE=true || RELEASE=false
+          echo "release=$RELEASE" >> $GITHUB_OUTPUT
+          WRT_MAJOR=$(echo $WRT_VERSION | cut -d"." -f 1,2)
+          echo "wrtmajor=$WRT_MAJOR" >>$GITHUB_OUTPUT
+  build-release-version:
+    name: Build && Release latest version
+    needs: check-latest-version
+    if: needs.check-latest-version.outputs.release==true
+    env:
+      WRT_RELEASE: ${{ needs.check-latest-version.outputs.wrtversion }}
+      WRT_MAJOR: ${{ needs.check-latest-version.outputs.wrtmajor }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Install requirement package
+        run: |
+          sudo apt-get update
+          sudo apt-get install build-essential clang flex bison g++ gawk gcc-multilib g++-multilib gettext git libncurses5-dev libssl-dev python3-setuptools rsync swig unzip zlib1g-dev file wget
+      - name: Check out this repo
+        uses: actions/checkout@v6
+      - name: clone openwrt tags ${{ env.WRT_RELEASE }}
+        uses: actions/checkout@v6
+        with:
+          repository: "openwrt/openwrt"
+          path: "openwrt"
+          ref: ${{ env.WRT_RELEASE }}
+      - name: Restore cache [.ccache]
+        id: ccache-restore
+        uses: actions/cache/restore@v6
+        with:
+          path: openwrt/.ccache
+          key: ccache-${{ runner.os }}-${{ env.WRT_MAJOR }}-${{ github.run_id }}
+          restore-keys: ccache-${{ runner.os }}-${{ env.WRT_MAJOR }}-
+      - name: Restore cache [dl]
+        uses: actions/cache/restore@v6
+        id: dl-restore
+        with:
+          path: openwrt/dl
+          key: dl-${{ runner.os }}-${{ env.WRT_MAJOR }}-${{ github.run_id }}
+          restore-keys: dl-${{ runner.os }}-${{ env.WRT_MAJOR }}-
+      - name: Restore cache [build_dir]
+        uses: actions/cache/restore@v6
+        id: build_dir-restore
+        with:
+          path: openwrt/build_dir
+          key: build_dir-${{ runner.os }}-${{ env.WRT_MAJOR }}-${{ github.run_id }}
+          restore-keys: build_dir-${{ runner.os }}-${{ env.WRT_MAJOR }}-
+      - name: Restore cache [staging_dir]
+        uses: actions/cache/restore@v6
+        id: staging_dir-restore
+        with:
+          path: openwrt/staging_dir
+          key: staging_dir-${{ runner.os }}-${{ env.WRT_MAJOR }}-${{ github.run_id }}
+          restore-keys: staging_dir-${{ runner.os }}-${{ env.WRT_MAJOR }}-
+      - name: Build firmware ${{ env.WRT_RELEASE }}
+        working-directory: openwrt
+        run: |
+          ./scripts/feeds update -a
+          ./scripts/feeds install -a
+          bash -x ../config.sh
+          echo "">>.config
+          echo "CONFIG_USE_MOLD=y">>.config
+          echo "CONFIG_DEVEL=y">>.config
+          echo "CONFIG_CCACHE=y">>.config
+          make defconfig
+          make -j$(nproc)
+      - name: Save cache [ccache]
+        uses: actions/cache/save@v6
+        id: ccache
+        with:
+          path: openwrt/.ccache
+          key: ${{steps.ccache-restore.outputs.cache-primary-key}}
+      - name: ccache statics
+        run: |
+          CCACHE_DIR="$PWD/openwrt/.ccache" openwrt/staging_dir/host/bin/ccache -s
+      - name: Save cache [dl]
+        uses: actions/cache/save@v6
+        with:
+          path: openwrt/dl
+          key: ${{steps.dl-restore.outputs.cache-primary-key}}
+      - name: Save cache [build_dir]
+        uses: actions/cache/save@v6
+        with:
+          path: openwrt/build_dir
+          key: ${{steps.build_dir-restore.outputs.cache-primary-key}}
+      - name: Save cache [staging_dir]
+        uses: actions/cache/save@v6
+        with:
+          path: openwrt/staging_dir
+          key: ${{steps.staging_dir-restore.outputs.cache-primary-key}}
+      - name: artifact initramfs
+        uses: actions/upload-artifact@v7
+        with:
+          name: openwrt-mediatek-filogic-sdmc_nr3053-initramfs-kernel.bin
+          path: openwrt/bin/targets/mediatek/filogic/openwrt-mediatek-filogic-sdmc_nr3053-initramfs-kernel.bin
+          archive: false
+      - name: artifact squashfs-sysupgrade
+        uses: actions/upload-artifact@v7
+        with:
+          name: openwrt-mediatek-filogic-sdmc_nr3053-squashfs-sysupgrade.bin
+          path: openwrt/bin/targets/mediatek/filogic/openwrt-mediatek-filogic-sdmc_nr3053-squashfs-sysupgrade.bin
+          archive: false
+      - name: artifact squashfs-factory
+        uses: actions/upload-artifact@v7
+        with:
+          name: openwrt-mediatek-filogic-sdmc_nr3053-squashfs-factory.bin
+          path: openwrt/bin/targets/mediatek/filogic/openwrt-mediatek-filogic-sdmc_nr3053-squashfs-factory.bin
+          archive: false
+      - name: artifact sha256sums
+        uses: actions/upload-artifact@v7
+        with:
+          name: sha256sums
+          path: openwrt/bin/targets/mediatek/filogic/sha256sums
+          archive: false
+      - name: artifact config.buildinfo
+        uses: actions/upload-artifact@v7
+        with:
+          name: config.buildinfo
+          path: openwrt/bin/targets/mediatek/filogic/config.buildinfo
+          archive: false
+      - name: artifact .config
+        uses: actions/upload-artifact@v7
+        with:
+          name: .config
+          path: openwrt/.config
+          archive: false
+          include-hidden-files: true
+      - name: artifact openwrt-nr3053.zip
+        uses: actions/upload-artifact@v7
+        with:
+          name: openwrt-nr3053.zip
+          path: openwrt/bin/targets/mediatek/filogic/*.*
+      - name: Release ${{ env.WRT_RELEASE }}
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ env.WRT_RELEASE }}
+          target_commitish: ${{ github.sha }}
+          make_latest: true
+          token: ${{ secrets.TOKEN }}
+          files: |
+            openwrt/bin/targets/mediatek/filogic/openwrt-mediatek-filogic-sdmc_nr3053-initramfs-kernel.bin
+            openwrt/bin/targets/mediatek/filogic/openwrt-mediatek-filogic-sdmc_nr3053-squashfs-sysupgrade.bin
+            openwrt/bin/targets/mediatek/filogic/openwrt-mediatek-filogic-sdmc_nr3053-squashfs-factory.bin
+            openwrt/bin/targets/mediatek/filogic/sha256sums
