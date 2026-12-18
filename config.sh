@@ -51,3 +51,4 @@ patch "$SCRIPT_DIR/patches" "$WRTDIR"
 [[ $snapshot -eq 1 ]] && patch "$SCRIPT_DIR/patches/snapshot" "$WRTDIR"
 cp "$SCRIPT_DIR/nr3053.base.config" "$WRTDIR/.config"
 [[ $snapshot -eq 1 ]] && cat "$SCRIPT_DIR/nr3053.snapshot.config" >> "$WRTDIR/.config"
+exit 0
