@@ -32,10 +32,9 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install build-essential clang flex bison g++ gawk gcc-multilib g++-multilib gettext git libncurses5-dev libssl-dev python3-setuptools rsync swig unzip zlib1g-dev file wget
-          SNAPSHOT_BRANCH=${${{env.WRT_MAJOR}}/v/openwrt-};
       - name: Check out this repo
         uses: actions/checkout@v6
-      - name: clone openwrt tags ${{ env.WRT_RELEASE }}
+      - name: clone openwrt ${{ env.SNAPSHOT_BRANCH }}
         uses: actions/checkout@v6
         with:
           repository: "openwrt/openwrt"
@@ -69,7 +68,7 @@ jobs:
           path: openwrt/staging_dir
           key: staging_dir-${{ runner.os }}-${{ env.WRT_MAJOR }}-${{ github.run_id }}
           restore-keys: staging_dir-${{ runner.os }}-${{ env.WRT_MAJOR }}-
-      - name: Build firmware ${{ env.WRT_RELEASE }}
+      - name: Build firmware ${{ env.SNAPSHOT_BRANCH }}
         working-directory: openwrt
         run: |
           ./scripts/feeds update -a
@@ -146,16 +145,4 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: openwrt-nr3053.zip
-          path: openwrt/bin/targets/mediatek/filogic/*.*
-      - name: Release ${{ env.WRT_RELEASE }}
-        uses: softprops/action-gh-release@v3
-        with:
-          tag_name: ${{ env.WRT_RELEASE }}
-          target_commitish: ${{ github.sha }}
-          make_latest: true
-          token: ${{ secrets.TOKEN }}
-          files: |
-            openwrt/bin/targets/mediatek/filogic/openwrt-mediatek-filogic-sdmc_nr3053-initramfs-kernel.bin
-            openwrt/bin/targets/mediatek/filogic/openwrt-mediatek-filogic-sdmc_nr3053-squashfs-sysupgrade.bin
-            openwrt/bin/targets/mediatek/filogic/openwrt-mediatek-filogic-sdmc_nr3053-squashfs-factory.bin
-            openwrt/bin/targets/mediatek/filogic/sha256sums
+          path: openwrt/bin/targets/mediatek/filogic/*.*      
