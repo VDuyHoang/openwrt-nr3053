@@ -1,7 +1,167 @@
 name: Build Snapshot firmware
-on:  
+on:
+  schedule:
+    - cron: "30 0 * * *"
   workflow_dispatch:
+permissions:
+  contents: read
 jobs:
+  daily-device-assessment:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-slim
+    outputs:
+      score: ${{ steps.assess.outputs.score }}
+      should_build: ${{ steps.assess.outputs.should_build }}
+    steps:
+      - name: Score previous day's OpenWrt commits for SDMC NR3053
+        id: assess
+        run: |
+          python3 - <<'PY'
+          import datetime
+          import concurrent.futures
+          import html
+          import json
+          import os
+          import re
+          import urllib.parse
+          import urllib.request
+
+          now = datetime.datetime.now(datetime.timezone.utc)
+          yesterday = now.date() - datetime.timedelta(days=1)
+          start = datetime.datetime.combine(yesterday, datetime.time.min, datetime.timezone.utc)
+          end = start + datetime.timedelta(days=1)
+          params = urllib.parse.urlencode({
+              "since": start.isoformat().replace("+00:00", "Z"),
+              "until": end.isoformat().replace("+00:00", "Z"),
+              "per_page": 100,
+          })
+          token = os.environ["GITHUB_TOKEN"]
+
+          def get_json(url):
+              request = urllib.request.Request(
+                  url,
+                  headers={
+                      "Accept": "application/vnd.github+json",
+                      "Authorization": f"Bearer {token}",
+                      "User-Agent": "sdmc-nr3053-daily-firmware-assessment",
+                  },
+              )
+              with urllib.request.urlopen(request, timeout=30) as response:
+                  return json.load(response)
+
+          commits = []
+          for page in range(1, 3):
+              url = (
+                  "https://api.github.com/repos/openwrt/openwrt/commits?"
+                  + params
+                  + f"&sha=openwrt-25.12&page={page}"
+              )
+              page_commits = get_json(url)
+              if not page_commits:
+                  break
+              if len(commits) + len(page_commits) > 100:
+                  raise RuntimeError("Commit history exceeded the 100-commit safety limit")
+              commits.extend(page_commits)
+              if len(page_commits) < 100:
+                  break
+
+          def get_commit_detail(item):
+              return get_json(
+                  "https://api.github.com/repos/openwrt/openwrt/commits/" + item["sha"]
+              )
+
+          with concurrent.futures.ThreadPoolExecutor(max_workers=8) as executor:
+              details = list(executor.map(get_commit_detail, commits))
+
+          reviewed = []
+          for item, detail in zip(commits, details):
+              message = item.get("commit", {}).get("message", "").splitlines()
+              if message:
+                  reviewed.append({
+                      "subject": message[0],
+                      "files": [file.get("filename", "") for file in detail.get("files", [])],
+                  })
+          subjects = [item["subject"].lower() for item in reviewed]
+          paths = [path.lower() for item in reviewed for path in item["files"]]
+          platform_terms = re.compile(
+              r"\b(sdmc[- ]?nr3053|nr3053|mt798[16]|filogic|mediatek)\b"
+          )
+          hardware_terms = re.compile(
+              r"\b(kernel|driver|wifi|wireless|ethernet|network|dsa|nand|spi|"
+              r"pcie|usb|boot|memory|ram|flash|firmware|mt76)\b"
+          )
+          hardware_paths = re.compile(
+              r"(?:^|/)(?:target/linux|package/kernel|mac80211|mt76)(?:/|$)"
+          )
+          maintenance_terms = re.compile(
+              r"\b(fix(?:es|ed)?|bug|regression|security|cve-\d{4}-\d+|"
+              r"patch|support|improve|enable|update)\b"
+          )
+          security_terms = re.compile(r"\b(security|cve-\d{4}-\d+)\b")
+
+          platform = (
+              any(platform_terms.search(subject) for subject in subjects)
+              or any(platform_terms.search(path) for path in paths)
+          )
+          hardware = (
+              any(hardware_terms.search(subject) for subject in subjects)
+              or any(hardware_paths.search(path) for path in paths)
+          )
+          maintenance = any(maintenance_terms.search(subject) for subject in subjects)
+          security = any(security_terms.search(subject) for subject in subjects)
+          score = min(
+              10,
+              (4 if platform else 0)
+              + (3 if hardware else 0)
+              + (2 if maintenance else 0)
+              + (2 if security else 0),
+          )
+          should_build = score >= 7
+          reasons = []
+          if platform:
+              reasons.append("platform/device keyword: +4")
+          if hardware:
+              reasons.append("device-relevant subsystem keyword: +3")
+          if maintenance:
+              reasons.append("maintenance or fix keyword: +2")
+          if security:
+              reasons.append("security/CVE keyword: +2")
+          if not reasons:
+              reasons.append("no matching device-impact signals: +0")
+
+          output = os.environ["GITHUB_OUTPUT"]
+          with open(output, "a", encoding="utf-8") as file:
+              file.write(f"score={score}\n")
+              file.write(f"should_build={'true' if should_build else 'false'}\n")
+
+          summary_path = os.environ["GITHUB_STEP_SUMMARY"]
+          with open(summary_path, "a", encoding="utf-8") as file:
+              file.write(
+                  f"## SDMC NR3053 firmware assessment - {yesterday.isoformat()} UTC\n\n"
+                  f"- OpenWrt branch: `openwrt-25.12`\n"
+                  f"- Commits reviewed: {len(commits)}\n"
+                  f"- Score: **{score}/10**\n"
+                  f"- Decision: **{'build snapshot' if should_build else 'skip build'}** "
+                  "(build threshold: 7/10)\n"
+                  "- Rubric: platform/device match in subjects or changed paths +4; "
+                  "relevant subsystem in subjects/paths +3; "
+                  "maintenance/fix +2; security/CVE +2; capped at 10.\n"
+                  f"- Signals: {', '.join(reasons)}\n"
+              )
+              if reviewed:
+                  file.write("\nCommit subjects reviewed:\n")
+                  for item in reviewed:
+                      subject = html.escape(item["subject"])
+                      changed_paths = ", ".join(
+                          html.escape(path) for path in item["files"]
+                      )
+                      file.write(f"- <code>{subject}</code>")
+                      if changed_paths:
+                          file.write(f" - <code>{changed_paths}</code>")
+                      file.write("\n")
+          PY
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
   check-latest-version:
     name: check latest version available
     outputs:
@@ -21,7 +181,12 @@ jobs:
           echo "snapshotbranch=$SNAPSHOT_BRANCH">>$GITHUB_OUTPUT
   build-release-version:
     name: Build snapshot version
-    needs: check-latest-version
+    needs: [check-latest-version, daily-device-assessment]
+    if: >-
+      always() &&
+      needs.check-latest-version.result == 'success' &&
+      (github.event_name == 'workflow_dispatch' ||
+      needs.daily-device-assessment.outputs.should_build == 'true')
     env:
       WRT_RELEASE: ${{ needs.check-latest-version.outputs.wrtversion }}
       WRT_MAJOR: ${{ needs.check-latest-version.outputs.wrtmajor }}
