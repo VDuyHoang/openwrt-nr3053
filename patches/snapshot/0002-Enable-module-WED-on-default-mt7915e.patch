@@ -1,0 +1,25 @@
+From 438f4240000338b78f23de8bbfd86fdf5e253aef Mon Sep 17 00:00:00 2001
+From: Hoang <vuduyhoang@gmail.com>
+Date: Mon, 14 Dec 2026 08:59:41 +0700
+Subject: [PATCH 2/2] - Enable module WED on default mt7915e
+
+Signed-off-by: Hoang <vuduyhoang@gmail.com>
+---
+ package/kernel/mt76/Makefile | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/package/kernel/mt76/Makefile b/package/kernel/mt76/Makefile
+index 483cc35514..79999513d9 100644
+--- a/package/kernel/mt76/Makefile
++++ b/package/kernel/mt76/Makefile
+@@ -238,6 +238,7 @@ define KernelPackage/mt7915e
+   DEPENDS+=@PCI_SUPPORT +kmod-mt76-connac +kmod-hwmon-core +kmod-thermal +@DRIVER_11AX_SUPPORT +@KERNEL_RELAY
+   FILES:= $(PKG_BUILD_DIR)/mt7915/mt7915e.ko
+   AUTOLOAD:=$(call AutoProbe,mt7915e)
++  MODPARAMS.mt7915e:=wed_enable=1
+ endef
+ 
+ define KernelPackage/mt7916-firmware
+-- 
+2.52.0
+

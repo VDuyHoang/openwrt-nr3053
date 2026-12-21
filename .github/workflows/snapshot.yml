@@ -1,0 +1,555 @@
+name: Build Snapshot firmware
+on:
+  schedule:
+    - cron: "21 4 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  daily-device-assessment:
+    runs-on: ubuntu-slim
+    outputs:
+      score: ${{ steps.assess.outputs.score }}
+      should_build: ${{ steps.assess.outputs.should_build }}      
+    steps:
+      - name: Score previous day's OpenWrt commits for SDMC NR3053
+        id: assess
+        run: |
+          python3 - <<'PY'
+
+          import concurrent.futures
+          import datetime
+          import html
+          import json
+          import os
+          import re
+          import urllib.parse
+          import urllib.request
+                  
+          # --------------------------------------------------
+          # Configuration
+          # --------------------------------------------------
+
+          REPO = "openwrt/openwrt"
+          BRANCH = "openwrt-25.12"
+          MAX_COMMITS = 300
+          MAX_WORKERS = 8
+          BUILD_THRESHOLD = 7
+
+          now = datetime.datetime.now(datetime.timezone.utc)
+          yesterday = now.date() - datetime.timedelta(days=1)
+
+          start = datetime.datetime.combine(
+              yesterday, datetime.time.min, datetime.timezone.utc
+          )
+          end = start + datetime.timedelta(days=1)
+
+          params = urllib.parse.urlencode({
+              "since": start.isoformat().replace("+00:00", "Z"),
+              "until": end.isoformat().replace("+00:00", "Z"),
+              "per_page": 100,
+          })
+
+          token = os.environ["GITHUB_TOKEN"]
+
+
+          # --------------------------------------------------
+          # GitHub API
+          # --------------------------------------------------
+
+          def get_json(url):
+              request = urllib.request.Request(
+                  url,
+                  headers={
+                      "Accept": "application/vnd.github+json",
+                      "Authorization": f"Bearer {token}",
+                      "User-Agent": "sdmc-nr3053-firmware-assessment",
+                  },
+              )
+
+              with urllib.request.urlopen(request, timeout=30) as response:
+                  return json.load(response)
+              
+              
+          commits = []
+              
+          for page in range(1, 4):
+              url = (
+                  f"https://api.github.com/repos/{REPO}/commits?"
+                  f"{params}&sha={urllib.parse.quote(BRANCH)}&page={page}"
+              )
+
+              page_commits = get_json(url)
+
+              if not page_commits:
+                  break
+              
+              commits.extend(page_commits)
+              
+              if len(commits) >= MAX_COMMITS:
+                  if len(page_commits) == 100:
+                      raise RuntimeError(
+                          f"Commit count reached safety limit: {MAX_COMMITS}"
+                      )
+                  break
+                  
+              if len(page_commits) < 100:
+                  break
+              
+          # Remove duplicate SHAs.
+          commits = list({
+              item["sha"]: item for item in commits
+          }.values())
+              
+              
+          def get_commit_detail(item):
+              return get_json(
+                  f"https://api.github.com/repos/{REPO}/commits/{item['sha']}"
+              )
+
+
+          with concurrent.futures.ThreadPoolExecutor(
+              max_workers=MAX_WORKERS
+          ) as executor:
+              details = list(executor.map(get_commit_detail, commits))
+
+
+          reviewed = []
+
+          for item, detail in zip(commits, details):
+              message = item.get("commit", {}).get("message", "")
+              subject = message.splitlines()[0] if message else ""
+
+              reviewed.append({
+                  "subject": subject,
+                  "message": message,
+                  "files": [
+                      f.get("filename", "")
+                      for f in detail.get("files", [])
+                  ],
+              })
+
+
+          # --------------------------------------------------
+          # Classification rules
+          # --------------------------------------------------
+
+          security_terms = re.compile(
+              r"\b(security|cve-\d{4}-\d+|vulnerability|"
+              r"dnssec|oob|out.of.bounds|heap|"
+              r"null.pointer|null.dereference|"
+              r"authentication|authenticator|"
+              r"pmk|akmp|sae|ampe|mic|radius|"
+              r"certificate|blacklist|validation bypass)\b",
+              re.I,
+          )
+
+          stability_terms = re.compile(
+              r"\b(fix|fixes|fixed|bug|regression|"
+              r"crash|oob|heap|null.pointer|"
+              r"memory corruption|correct|repair)\b",
+              re.I,
+          )
+
+          maintenance_terms = re.compile(
+              r"\b(update|upgrade|bump|refresh|"
+              r"cherrypick|cherry.pick|backport)\b",
+              re.I,
+          )
+
+          feature_terms = re.compile(
+              r"\b(enable|support|add support|"
+              r"implement|new feature|introduce)\b",
+              re.I,
+          )
+
+          breaking_terms = re.compile(
+              r"\b(revert|breaking change|incompatible|"
+              r"drop support|remove support)\b",
+              re.I,
+          )
+
+          # Actual NR3053-related platform paths.
+          platform_paths = re.compile(
+              r"(?:^|/)target/linux/mediatek(?:/|$)|"
+              r"(?:^|/)package/kernel/mt76(?:/|$)|"
+              r"\bmt798[16]\b|\bfilogic\b",
+              re.I,
+          )
+
+          # Network packages relevant to router operation.
+          network_paths = re.compile(
+              r"package/network/services/"
+              r"(?:dnsmasq|hostapd|dropbear|firewall|"
+              r"odhcpd|netifd)(?:/|$)|"
+              r"package/system/ca-certificates(?:/|$)|"
+              r"package/libs/(?:openssl|wolfssl)(?:/|$)",
+              re.I,
+          )
+
+          hardware_paths = re.compile(
+              r"(?:^|/)(?:target/linux|package/kernel|"
+              r"mac80211|mt76)(?:/|$)",
+              re.I,
+          )
+
+
+          # --------------------------------------------------
+          # Collect evidence
+          # --------------------------------------------------
+
+          subjects = [
+              item["subject"].lower() for item in reviewed
+          ]
+
+          messages = [
+              item["message"].lower() for item in reviewed
+          ]
+
+          paths = [
+              path.lower()
+              for item in reviewed
+              for path in item["files"]
+          ]
+
+          all_text = "\n".join(subjects + messages + paths)
+
+          security = any(
+              security_terms.search(text)
+              for text in subjects + messages + paths
+          )
+
+          stability = any(
+              stability_terms.search(text)
+              for text in subjects + messages
+          )
+
+          platform = (
+              any(platform_paths.search(text) for text in subjects)
+              or any(platform_paths.search(path) for path in paths)
+          )
+
+          network = any(
+              network_paths.search(path) for path in paths
+          )
+
+          hardware = (
+              any(hardware_paths.search(path) for path in paths)
+              or any(
+                  re.search(
+                      r"\b(kernel|driver|wifi|wireless|ethernet|"
+                      r"mediatek|mt76)\b",
+                      subject,
+                  )
+                  for subject in subjects
+              )
+          )
+
+          maintenance = any(
+              maintenance_terms.search(text)
+              for text in subjects
+          )
+
+          feature = any(
+              feature_terms.search(text)
+              for text in subjects
+          )
+
+          breaking = any(
+              breaking_terms.search(text)
+              for text in subjects
+          )
+
+
+          # --------------------------------------------------
+          # Weighted scoring
+          # --------------------------------------------------
+
+          points = {
+              "security": 4.0 if security else 0.0,
+              "stability": 2.0 if stability else 0.0,
+
+              # Direct platform changes are more relevant
+              # than generic network package changes.
+              "hardware": (
+                  2.0 if platform
+                  else 1.0 if hardware
+                  else 0.0
+              ),
+              
+              # DNS, Wi-Fi, SSH and certificate packages.
+              "network": 1.5 if network else 0.0,
+              
+              "maintenance": 1.0 if maintenance else 0.0,
+              
+              # Features receive less weight than security fixes.
+              "feature": 0.5 if feature else 0.0,
+              
+              # Conservative penalty for potentially disruptive changes.
+              "breaking": -2.0 if breaking else 0.0,
+          }
+              
+          raw_score = sum(points.values())
+              
+          # No commits means no evidence for an update.
+          if not reviewed:
+              raw_score = 0.0
+
+          score = max(0, min(10, round(raw_score)))
+
+          should_build = (
+              bool(reviewed)
+              and score >= BUILD_THRESHOLD
+          )
+
+
+          # --------------------------------------------------
+          # Human-readable assessment
+          # --------------------------------------------------
+
+          reasons = []
+
+          if security:
+              reasons.append("Security vulnerabilities or security fixes: +4")
+
+          if stability:
+              reasons.append("Stability and bug fixes: +2")
+
+          if platform:
+              reasons.append("Direct MediaTek/Filogic platform changes: +2")
+          elif hardware:
+              reasons.append("Hardware/kernel relevance: +1")
+
+          if network:
+              reasons.append("Router network package changes: +1.5")
+
+          if maintenance:
+              reasons.append("Package maintenance: +1")
+
+          if feature:
+              reasons.append("Feature improvements: +0.5")
+
+          if breaking:
+              reasons.append("Breaking/revert risk: -2")
+
+          if not reasons:
+              reasons.append("No significant update signals")
+
+
+          # --------------------------------------------------
+          # GitHub Actions output
+          # --------------------------------------------------
+
+          output = os.environ["GITHUB_OUTPUT"]
+
+          with open(output, "a", encoding="utf-8") as file:
+              file.write(f"score={score}\n")
+              file.write(
+                  f"should_build={'true' if should_build else 'false'}\n"
+              )
+
+
+          # --------------------------------------------------
+          # GitHub Actions summary
+          # --------------------------------------------------
+
+          summary_path = os.environ["GITHUB_STEP_SUMMARY"]
+
+          with open(summary_path, "a", encoding="utf-8") as file:
+
+              file.write(
+                  f"## SDMC NR3053 firmware assessment - "
+                  f"{yesterday.isoformat()} UTC\n\n"
+              )
+
+              file.write(f"- Repository: `{REPO}`\n")
+              file.write(f"- Branch: `{BRANCH}`\n")
+              file.write(f"- Commits reviewed: {len(commits)}\n")
+              file.write(f"- Score: **{score}/10**\n")
+              file.write(
+                  f"- Decision: **{'BUILD' if should_build else 'SKIP BUILD'}**\n"
+              )
+              file.write(
+                  f"- Build threshold: `{BUILD_THRESHOLD}/10`\n\n"
+              )
+
+              file.write("### Scoring breakdown\n\n")
+
+              for name, value in points.items():
+                  file.write(f"- {name.capitalize()}: `{value:+.1f}`\n")
+              
+              file.write("\n### Detected signals\n\n")
+              
+              for reason in reasons:
+                  file.write(f"- {reason}\n")
+              
+              file.write("\n### Commit subjects reviewed\n\n")
+              
+              for item in reviewed:
+                  subject = html.escape(item["subject"])
+                  file.write(f"- `{subject}`\n")
+              
+                  for path in item["files"]:
+                      file.write(f"  - `{html.escape(path)}`\n")
+                  
+              file.write(
+                  "\n### Important note\n\n"
+                  "This score estimates update value, not firmware safety. "
+                  "A high score does not guarantee successful compilation, "
+                  "hardware compatibility, or absence of regressions. "
+                  "Run build and testing checks before deployment.\n"
+              )
+                  
+          print(f"SDMC NR3053 score: {score}/10")
+          print(f"Should build: {should_build}")
+          print(f"Commits reviewed: {len(commits)}")
+                  
+          PY
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+  check-latest-version:
+    name: get latest snapshot info
+    needs: [daily-device-assessment]
+    if: needs.daily-device-assessment.outputs.should_build=='true'
+    outputs:
+      wrtversion: ${{steps.check.outputs.wrtversion}}
+      wrtmajor: ${{steps.check.outputs.wrtmajor}}
+      snapshotbranch: ${{steps.check.outputs.snapshotbranch}}
+    runs-on: ubuntu-slim
+    steps:
+      - name: check latest version
+        id: check
+        run: |
+          WRT_VERSION=$(curl -fsSLI -o /dev/null -w '%{url_effective}' https://github.com/openwrt/openwrt/releases/latest | awk -F'/tag/' '{print $NF}')
+          echo "wrtversion=$WRT_VERSION" >> $GITHUB_OUTPUT          
+          WRT_MAJOR=$(echo $WRT_VERSION | cut -d"." -f 1,2)
+          echo "wrtmajor=$WRT_MAJOR" >>$GITHUB_OUTPUT
+          SNAPSHOT_BRANCH="${WRT_MAJOR/v/openwrt-}"
+          echo "snapshotbranch=$SNAPSHOT_BRANCH">>$GITHUB_OUTPUT
+  build-release-version:
+    name: Build snapshot version
+    needs: [check-latest-version]    
+    env:
+      WRT_RELEASE: ${{ needs.check-latest-version.outputs.wrtversion }}
+      WRT_MAJOR: ${{ needs.check-latest-version.outputs.wrtmajor }}
+      SNAPSHOT_BRANCH: ${{ needs.check-latest-version.outputs.snapshotbranch }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Install requirement package
+        run: |
+          sudo apt-get update
+          sudo apt-get install build-essential clang flex bison g++ gawk gcc-multilib g++-multilib gettext git libncurses5-dev libssl-dev python3-setuptools rsync swig unzip zlib1g-dev file wget
+      - name: Check out this repo
+        uses: actions/checkout@v6
+      - name: clone openwrt ${{ env.SNAPSHOT_BRANCH }}
+        uses: actions/checkout@v6
+        with:
+          repository: "openwrt/openwrt"
+          path: "openwrt"
+          ref: ${{ env.SNAPSHOT_BRANCH }}
+      - name: Restore cache [.ccache]
+        id: ccache-restore
+        uses: actions/cache/restore@v6
+        with:
+          path: openwrt/.ccache
+          key: ccache-${{ runner.os }}-${{ env.WRT_MAJOR }}-${{ github.run_id }}
+          restore-keys: ccache-${{ runner.os }}-${{ env.WRT_MAJOR }}-
+      - name: Restore cache [dl]
+        uses: actions/cache/restore@v6
+        id: dl-restore
+        with:
+          path: openwrt/dl
+          key: dl-${{ runner.os }}-${{ env.WRT_MAJOR }}-${{ github.run_id }}
+          restore-keys: dl-${{ runner.os }}-${{ env.WRT_MAJOR }}-
+      - name: Restore cache [build_dir]
+        uses: actions/cache/restore@v6
+        id: build_dir-restore
+        with:
+          path: openwrt/build_dir
+          key: build_dir-${{ runner.os }}-${{ env.WRT_MAJOR }}-${{ github.run_id }}
+          restore-keys: build_dir-${{ runner.os }}-${{ env.WRT_MAJOR }}-
+      - name: Restore cache [staging_dir]
+        uses: actions/cache/restore@v6
+        id: staging_dir-restore
+        with:
+          path: openwrt/staging_dir
+          key: staging_dir-${{ runner.os }}-${{ env.WRT_MAJOR }}-${{ github.run_id }}
+          restore-keys: staging_dir-${{ runner.os }}-${{ env.WRT_MAJOR }}-
+      - name: Build firmware ${{ env.SNAPSHOT_BRANCH }}
+        working-directory: openwrt
+        run: |
+          ./scripts/feeds update -a
+          ./scripts/feeds install -a
+          bash -x ../config.sh
+          echo "">>.config
+          echo "CONFIG_USE_MOLD=y">>.config
+          echo "CONFIG_DEVEL=y">>.config
+          echo "CONFIG_CCACHE=y">>.config
+          make defconfig
+          make -j$(nproc)
+      - name: Save cache [ccache]
+        uses: actions/cache/save@v6
+        id: ccache
+        with:
+          path: openwrt/.ccache
+          key: ${{steps.ccache-restore.outputs.cache-primary-key}}
+      - name: ccache statics
+        run: |
+          CCACHE_DIR="$PWD/openwrt/.ccache" openwrt/staging_dir/host/bin/ccache -s
+      - name: Save cache [dl]
+        uses: actions/cache/save@v6
+        with:
+          path: openwrt/dl
+          key: ${{steps.dl-restore.outputs.cache-primary-key}}
+      - name: Save cache [build_dir]
+        uses: actions/cache/save@v6
+        with:
+          path: openwrt/build_dir
+          key: ${{steps.build_dir-restore.outputs.cache-primary-key}}
+      - name: Save cache [staging_dir]
+        uses: actions/cache/save@v6
+        with:
+          path: openwrt/staging_dir
+          key: ${{steps.staging_dir-restore.outputs.cache-primary-key}}
+      - name: artifact initramfs
+        uses: actions/upload-artifact@v7
+        with:
+          name: openwrt-mediatek-filogic-sdmc_nr3053-initramfs-kernel.bin
+          path: openwrt/bin/targets/mediatek/filogic/openwrt-mediatek-filogic-sdmc_nr3053-initramfs-kernel.bin
+          archive: false
+      - name: artifact squashfs-sysupgrade
+        uses: actions/upload-artifact@v7
+        with:
+          name: openwrt-mediatek-filogic-sdmc_nr3053-squashfs-sysupgrade.bin
+          path: openwrt/bin/targets/mediatek/filogic/openwrt-mediatek-filogic-sdmc_nr3053-squashfs-sysupgrade.bin
+          archive: false
+      - name: artifact squashfs-factory
+        uses: actions/upload-artifact@v7
+        with:
+          name: openwrt-mediatek-filogic-sdmc_nr3053-squashfs-factory.bin
+          path: openwrt/bin/targets/mediatek/filogic/openwrt-mediatek-filogic-sdmc_nr3053-squashfs-factory.bin
+          archive: false
+      - name: artifact sha256sums
+        uses: actions/upload-artifact@v7
+        with:
+          name: sha256sums
+          path: openwrt/bin/targets/mediatek/filogic/sha256sums
+          archive: false
+      - name: artifact config.buildinfo
+        uses: actions/upload-artifact@v7
+        with:
+          name: config.buildinfo
+          path: openwrt/bin/targets/mediatek/filogic/config.buildinfo
+          archive: false
+      - name: artifact .config
+        uses: actions/upload-artifact@v7
+        with:
+          name: .config
+          path: openwrt/.config
+          archive: false
+          include-hidden-files: true
+      - name: artifact openwrt-nr3053.zip
+        uses: actions/upload-artifact@v7
+        with:
+          name: snapshot-openwrt-nr3053.zip
+          path: openwrt/bin/targets/mediatek/filogic/*.*
