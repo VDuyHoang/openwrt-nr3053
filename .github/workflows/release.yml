@@ -4,6 +4,8 @@ on:
     # Run at 6 AM UTC every day
     - cron: "22 6 * * *"
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   check-latest-version:
     name: check latest version available
@@ -82,6 +84,8 @@ jobs:
           echo "CONFIG_USE_MOLD=y">>.config
           echo "CONFIG_DEVEL=y">>.config
           echo "CONFIG_CCACHE=y">>.config
+          echo "">>.config
+          cat ../module.config >>.config
           make defconfig
           make -j$(nproc)
       - name: Save cache [ccache]
@@ -157,8 +161,20 @@ jobs:
           target_commitish: ${{ github.sha }}
           make_latest: true
           token: ${{ secrets.TOKEN }}
+          body: Release version ${{ env.WRT_RELEASE }}
           files: |
             openwrt/bin/targets/mediatek/filogic/openwrt-mediatek-filogic-sdmc_nr3053-initramfs-kernel.bin
             openwrt/bin/targets/mediatek/filogic/openwrt-mediatek-filogic-sdmc_nr3053-squashfs-sysupgrade.bin
             openwrt/bin/targets/mediatek/filogic/openwrt-mediatek-filogic-sdmc_nr3053-squashfs-factory.bin
             openwrt/bin/targets/mediatek/filogic/sha256sums
+      - name: publish kernel packages to gh-pages
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "21041987+github-actions[bot]@users.noreply.github.com"
+          [ ! -d "packages" ] && mkdir packages
+          mv -f openwrt/bin/targets/mediatek/filogic/packages/*.* packages/
+          git fetch origin
+          git checkout bec8492aa618cb92caad547adb61bbf884c14d7a          
+          git add packages/
+          git commit -m "Packages ${{ env.WRT_RELEASE }}"
+          git push --force origin HEAD:gh-pages
