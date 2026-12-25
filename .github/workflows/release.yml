@@ -1,4 +1,4 @@
-name: Build Release firmware
+name: Build Custom Release firmware
 on:
   schedule:
     # Run at 6 AM UTC every day
@@ -24,9 +24,11 @@ jobs:
           WRT_MAJOR=$(echo $WRT_VERSION | cut -d"." -f 1,2)
           echo "wrtmajor=$WRT_MAJOR" >>$GITHUB_OUTPUT
   build-release-version:
-    name: Build && Release latest version
+    name: Build Custom Release version
     needs: check-latest-version
-    if: needs.check-latest-version.outputs.release=='true'
+    if: |
+      always() &&
+      (github.event_name=='workflow_dispatch' || needs.check-latest-version.outputs.release=='true')
     env:
       WRT_RELEASE: ${{ needs.check-latest-version.outputs.wrtversion }}
       WRT_MAJOR: ${{ needs.check-latest-version.outputs.wrtmajor }}
@@ -72,7 +74,7 @@ jobs:
           path: openwrt/staging_dir
           key: staging_dir-${{ runner.os }}-${{ env.WRT_MAJOR }}-${{ github.run_id }}
           restore-keys: staging_dir-${{ runner.os }}-${{ env.WRT_MAJOR }}-
-      - name: Build firmware ${{ env.WRT_RELEASE }}
+      - name: Build Custom firmware ${{ env.WRT_RELEASE }}
         working-directory: openwrt
         run: |
           ./scripts/feeds update -a
@@ -151,6 +153,7 @@ jobs:
           name: openwrt-nr3053.zip
           path: openwrt/bin/targets/mediatek/filogic/*.*
       - name: Release ${{ env.WRT_RELEASE }}
+        if: needs.check-latest-version.outputs.release=='true'
         uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ env.WRT_RELEASE }}
