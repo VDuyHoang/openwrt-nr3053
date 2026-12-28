@@ -1,0 +1,11 @@
+config dnsmasq
+        option localuse '0'
+        option port '0'
+
+config dhcp 'lan'
+        option interface 'lan'
+        option start '100'
+        option limit '150'
+        option leasetime '12h'
+        option dhcpv4 'disabled'
+        option ignore '1'
