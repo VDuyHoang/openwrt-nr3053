@@ -12,4 +12,45 @@ uci set system.@system[0].cronloglevel='7'
 uci commit system
 uci set luci.main.mediaurlbase='/luci-static/bootstrap-light'
 uci commit luci
+#custom ntp | disable ntp server | custom config ntp pool server
+uci del system.ntp.server
+uci del system.ntp.enabled
+uci del system.ntp.enable_server
+uci add_list system.ntp.server='192.168.21.9'
+uci add_list system.ntp.server='2.openwrt.pool.ntp.org'
+#turnoff led
+uci add system led
+uci set system.@led[-1].name='Off'
+uci set system.@led[-1].sysfs='green:wan'
+uci set system.@led[-1].trigger='none'
+uci set system.@led[-1].default='0'
+uci commit system
+#enable HW offload
+uci set firewall.@defaults[0].flow_offloading='1'
+uci set firewall.@defaults[0].flow_offloading_hw='1'
+uci commit firewall
+#disable DNS
+uci del dhcp.@dnsmasq[0].authoritative
+uci del dhcp.@dnsmasq[0].nonwildcard
+uci del dhcp.odhcpd.maindhcp
+uci set dhcp.@dnsmasq[0]=dnsmasq
+uci set dhcp.@dnsmasq[0].domainneeded='1'
+uci set dhcp.@dnsmasq[0].localise_queries='1'
+uci set dhcp.@dnsmasq[0].rebind_protection='1'
+uci set dhcp.@dnsmasq[0].rebind_localhost='1'
+uci set dhcp.@dnsmasq[0].local='/lan/'
+uci set dhcp.@dnsmasq[0].domain='lan'
+uci set dhcp.@dnsmasq[0].expandhosts='1'
+uci set dhcp.@dnsmasq[0].cachesize='1000'
+uci set dhcp.@dnsmasq[0].readethers='1'
+uci set dhcp.@dnsmasq[0].leasefile='/tmp/dhcp.leases'
+uci set dhcp.@dnsmasq[0].resolvfile='/tmp/resolv.conf.d/resolv.conf.auto'
+uci set dhcp.@dnsmasq[0].localservice='1'
+uci set dhcp.@dnsmasq[0].ednspacket_max='1232'
+uci add_list dhcp.@dnsmasq[0].notinterface='wan'
+uci add_list dhcp.@dnsmasq[0].notinterface='wan_6'
+uci set dhcp.@dnsmasq[0].localuse='0'
+uci set dhcp.@dnsmasq[0].port='0'
+uci commit dhcp
+service dnsmasq restart
 exit 0;
