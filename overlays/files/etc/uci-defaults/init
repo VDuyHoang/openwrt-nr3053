@@ -58,7 +58,7 @@ uci set network.lan.proto='static'
 uci set network.lan.multipath='off'
 uci set network.lan.dns='192.168.21.9'
 uci set network.lan.delegate='0'
-uci set network.lan.ipaddr='192.168.1.1'
+uci set network.lan.ipaddr='192.168.21.111'
 uci set network.lan.netmask='255.255.255.0'
 uci set network.wlan=interface
 uci set network.wlan.proto='static'
@@ -86,7 +86,7 @@ uci set firewall.@zone[-1].input='REJECT'
 uci set firewall.@zone[-1].output='ACCEPT'
 uci set firewall.@zone[-1].forward='REJECT'
 uci add_list firewall.@zone[-1].network='wlan'
-uci commit firewall && echo "Done"
+uci commit firewall 
 
 uci add firewall zone 
 uci set firewall.@zone[-1].name='guest'
@@ -94,7 +94,7 @@ uci set firewall.@zone[-1].input='REJECT'
 uci set firewall.@zone[-1].output='ACCEPT'
 uci set firewall.@zone[-1].forward='REJECT'
 uci add_list firewall.@zone[-1].network='guest'
-uci commit firewall && echo "Done"
+uci commit firewall 
 
 #DHCP for interface
 uci del dhcp.lan.ra_slaac
