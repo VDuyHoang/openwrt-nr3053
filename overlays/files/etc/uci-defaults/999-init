@@ -10,8 +10,8 @@
 # uci set system.@system[0].conloglevel='8'
 # uci set system.@system[0].cronloglevel='7'
 # uci commit system
-uci set luci.main.mediaurlbase='/luci-static/bootstrap-light'
-uci commit luci
+# uci set luci.main.mediaurlbase='/luci-static/bootstrap-light'
+# uci commit luci
 #custom ntp | disable ntp server | custom config ntp pool server
 # uci del system.ntp.server
 # uci del system.ntp.enabled
