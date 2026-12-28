@@ -1,30 +1,30 @@
 #!/bin/bash
-uci set system.@system[0]=system
-uci set system.@system[0].hostname='OpenWrt'
-uci set system.@system[0].timezone='<+07>-7'
-uci set system.@system[0].zonename='Asia/Ho_Chi_Minh'
-uci set system.@system[0].ttylogin='0'
-uci set system.@system[0].log_size='128'
-uci set system.@system[0].urandom_seed='0'
-uci set system.@system[0].log_proto='udp'
-uci set system.@system[0].conloglevel='8'
-uci set system.@system[0].cronloglevel='7'
-uci commit system
+# uci set system.@system[0]=system
+# uci set system.@system[0].hostname='OpenWrt'
+# uci set system.@system[0].timezone='<+07>-7'
+# uci set system.@system[0].zonename='Asia/Ho_Chi_Minh'
+# uci set system.@system[0].ttylogin='0'
+# uci set system.@system[0].log_size='128'
+# uci set system.@system[0].urandom_seed='0'
+# uci set system.@system[0].log_proto='udp'
+# uci set system.@system[0].conloglevel='8'
+# uci set system.@system[0].cronloglevel='7'
+# uci commit system
 uci set luci.main.mediaurlbase='/luci-static/bootstrap-light'
 uci commit luci
 #custom ntp | disable ntp server | custom config ntp pool server
-uci del system.ntp.server
-uci del system.ntp.enabled
-uci del system.ntp.enable_server
-uci add_list system.ntp.server='192.168.21.9'
-uci add_list system.ntp.server='2.openwrt.pool.ntp.org'
+# uci del system.ntp.server
+# uci del system.ntp.enabled
+# uci del system.ntp.enable_server
+# uci add_list system.ntp.server='192.168.21.9'
+# uci add_list system.ntp.server='2.openwrt.pool.ntp.org'
 #turnoff led
-uci add system led
-uci set system.@led[-1].name='Off'
-uci set system.@led[-1].sysfs='green:wan'
-uci set system.@led[-1].trigger='none'
-uci set system.@led[-1].default='0'
-uci commit system
+# uci add system led
+# uci set system.@led[-1].name='Off'
+# uci set system.@led[-1].sysfs='green:wan'
+# uci set system.@led[-1].trigger='none'
+# uci set system.@led[-1].default='0'
+# uci commit system
 #enable HW offload
 uci set firewall.@defaults[0].flow_offloading='1'
 uci set firewall.@defaults[0].flow_offloading_hw='1'
