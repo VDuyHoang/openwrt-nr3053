@@ -25,9 +25,13 @@
 # uci set system.@led[-1].trigger='none'
 # uci set system.@led[-1].default='0'
 # uci commit system
+uci set network.globals.packet_steering='2'
+uci set network.globals.steering_flows='128'
+uci commit network
 #enable HW offload
 uci set firewall.@defaults[0].flow_offloading='1'
 uci set firewall.@defaults[0].flow_offloading_hw='1'
+uci set firewall.@defaults[0].synflood_protect='1'
 uci commit firewall
 #vlan
 uci set network.@device[0].type='bridge'
@@ -121,7 +125,7 @@ uci set dhcp.guest.leasetime='12h'
 uci set dhcp.guest.dhcpv4='disabled'
 uci set dhcp.guest.ra='server'
 uci set dhcp.guest.ra_preference='medium'
-uci set dhcp.guest.dns_service='0'
+#uci set dhcp.guest.dns_service='0'
 uci commit dhcp 
 
 #disable DNS
