@@ -87,9 +87,8 @@ uci add_list firewall.@rule[-1].icmp_type='parameter-problem'
 uci add_list firewall.@rule[-1].icmp_type='router-solicitation'
 uci add_list firewall.@rule[-1].icmp_type='time-exceeded'
 uci set firewall.@rule[-1].target='ACCEPT'
-uci commit firewall && echo "Done"
+uci commit firewall
 
-echo "Creating rule Guest to WAN ICMPv6"
 uci add firewall rule
 uci set firewall.@rule[-1].src='guest'
 uci set firewall.@rule[-1].dest='wan'
@@ -102,7 +101,7 @@ uci add_list firewall.@rule[-1].icmp_type='packet-too-big'
 uci add_list firewall.@rule[-1].icmp_type='parameter-problem'
 uci add_list firewall.@rule[-1].icmp_type='time-exceeded'
 uci set firewall.@rule[-1].target='ACCEPT'
-uci commit firewall && echo "Done"
+uci commit firewall
 
 # Allow Guest access Jellyfin Stremio
 uci add firewall rule
