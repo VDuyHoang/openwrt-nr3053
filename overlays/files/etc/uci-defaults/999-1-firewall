@@ -25,6 +25,19 @@ uci set firewall.@redirect[-1].src_dport='31194'
 uci set firewall.@redirect[-1].dest_ip='192.168.21.9'
 uci set firewall.@redirect[-1].dest_port='31194'
 uci commit firewall
+
+#Ipset
+uci add firewall ipset
+uci set firewall.@ipset[-1].name='WG-Routed-Host'
+uci set firewall.@ipset[-1].family='ipv4'
+uci add_list firewall.@ipset[-1].match='dest_ip'
+uci add_list firewall.@ipset[-1].entry='52.5.96.96/32'
+uci add_list firewall.@ipset[-1].entry='54.157.137.27/32'
+uci add_list firewall.@ipset[-1].entry='3.222.102.97/32'
+uci add_list firewall.@ipset[-1].entry='44.196.161.176/32'
+uci add_list firewall.@ipset[-1].entry='44.211.103.9/32'
+uci commit firewall
+
 #Allow Guest|Wlan -> DHCP
 uci add firewall rule
 uci set firewall.@rule[-1].src='wlan'
@@ -44,13 +57,44 @@ uci set firewall.@rule[-1].dest_port='67'
 uci set firewall.@rule[-1].target='ACCEPT'
 uci commit firewall
 
-#Allow ->vmservice [DHCP NTP]
-uci add firewall rule
-uci set firewall.@rule[-1].src='*'
+#Allow Guest ->vmservice [DNS]
+uci add firewall rule 
+uci set firewall.@rule[-1].src='guest'
 uci set firewall.@rule[-1].dest='lan'
-uci set firewall.@rule[-1].name='Allow -> vmservice [DNS DHCP NTP]'
+uci set firewall.@rule[-1].name='Allow Guest -> vmservice [DNS]'
+uci set firewall.@rule[-1].family='ipv4'
+uci add_list firewall.@rule[-1].dest_ip='192.168.21.9'
+uci set firewall.@rule[-1].dest_port='53'
+uci set firewall.@rule[-1].target='ACCEPT'
+uci commit firewall
+#Allow Guest ->vmservice [DHCP|NTP]
+uci add firewall rule 
+uci set firewall.@rule[-1].src='guest'
+uci set firewall.@rule[-1].dest='lan'
+uci set firewall.@rule[-1].name='Allow Guest -> vmservice [DNS]'
+uci set firewall.@rule[-1].family='ipv4'
+uci add_list firewall.@rule[-1].dest_ip='192.168.21.9'
+uci set firewall.@rule[-1].dest_port='67 123'
+uci set firewall.@rule[-1].target='ACCEPT'
+uci set firewall.@rule[-1].proto='udp'
+uci commit firewall
+#Allow WLAN ->vmservice [DNS]
+uci add firewall rule 
+uci set firewall.@rule[-1].src='wlan'
+uci set firewall.@rule[-1].dest='lan'
+uci set firewall.@rule[-1].name='Allow Guest -> vmservice [DNS]'
+uci set firewall.@rule[-1].family='ipv4'
+uci add_list firewall.@rule[-1].dest_ip='192.168.21.9'
+uci set firewall.@rule[-1].dest_port='53'
+uci set firewall.@rule[-1].target='ACCEPT'
+uci commit firewall
+#Allow WLAN ->vmservice [DHCP|NTP]
+uci add firewall rule
+uci set firewall.@rule[-1].src='wlan'
+uci set firewall.@rule[-1].dest='lan'
+uci set firewall.@rule[-1].name='Allow WLAN -> vmservice [DHCP NTP]'
 uci set firewall.@rule[-1].dest_ip='192.168.21.9'
-uci set firewall.@rule[-1].dest_port='53 67 123'
+uci set firewall.@rule[-1].dest_port='67 123'
 uci set firewall.@rule[-1].target='ACCEPT'
 uci set firewall.@rule[-1].proto='udp'
 uci set firewall.@rule[-1].family='ipv4'
@@ -129,19 +173,23 @@ uci set firewall.@rule[-1].src_ip='192.168.30.18'
 uci set firewall.@rule[-1].name='Allow-Guest->Cloudflare-Tunnel'
 uci commit firewall
 
-# Allow Allow-WG-Routed-Host: gues/lan/wlan access site blocked by ISP
-uci add firewall rule
-uci set firewall.@rule[-1].src='*'
+# Allow WLAN -> WireGuard routed destinations
+uci add firewall rule 
+uci set firewall.@rule[-1].src='wlan'
 uci set firewall.@rule[-1].dest='lan'
-uci set firewall.@rule[-1].name='Allow-WG-Routed-Host'
+uci set firewall.@rule[-1].name='WLAN-to-WG-Routed-Hosts'
 uci set firewall.@rule[-1].family='ipv4'
-uci add_list firewall.@rule[-1].proto='tcp'
-uci add_list firewall.@rule[-1].proto='udp'
-uci add_list firewall.@rule[-1].proto='icmp'
-uci add_list firewall.@rule[-1].icmp_type='echo-reply'
-uci add_list firewall.@rule[-1].icmp_type='echo-request'
-uci add_list firewall.@rule[-1].dest_ip='52.5.96.96'
-uci add_list firewall.@rule[-1].dest_ip='54.157.137.27'
+uci set firewall.@rule[-1].ipset='WG-Routed-Host'
+uci set firewall.@rule[-1].dest_port='80 443'
+uci set firewall.@rule[-1].target='ACCEPT'
+uci commit firewall
+
+uci add firewall rule 
+uci set firewall.@rule[-1].src='guest'
+uci set firewall.@rule[-1].dest='lan'
+uci set firewall.@rule[-1].name='Guest-to-WG-Routed-Hosts'
+uci set firewall.@rule[-1].family='ipv4'
+uci set firewall.@rule[-1].ipset='WG-Routed-Host'
 uci set firewall.@rule[-1].dest_port='80 443'
 uci set firewall.@rule[-1].target='ACCEPT'
 uci commit firewall
@@ -152,7 +200,7 @@ uci set firewall.@rule[-1].src='wlan'
 uci set firewall.@rule[-1].dest='lan'
 uci set firewall.@rule[-1].name='WLAN->vmservice'
 uci set firewall.@rule[-1].dest_ip='192.168.21.9'
-uci set firewall.@rule[-1].dest_port='53 67 68 123 80 443'
+uci set firewall.@rule[-1].dest_port='68 80 443'
 uci set firewall.@rule[-1].target='ACCEPT'
 uci add_list firewall.@rule[-1].proto='tcp'
 uci add_list firewall.@rule[-1].proto='udp'

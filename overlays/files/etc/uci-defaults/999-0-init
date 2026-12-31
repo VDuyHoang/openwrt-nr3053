@@ -1,30 +1,4 @@
-#!/bin/bash
-# uci set system.@system[0]=system
-# uci set system.@system[0].hostname='OpenWrt'
-# uci set system.@system[0].timezone='<+07>-7'
-# uci set system.@system[0].zonename='Asia/Ho_Chi_Minh'
-# uci set system.@system[0].ttylogin='0'
-# uci set system.@system[0].log_size='128'
-# uci set system.@system[0].urandom_seed='0'
-# uci set system.@system[0].log_proto='udp'
-# uci set system.@system[0].conloglevel='8'
-# uci set system.@system[0].cronloglevel='7'
-# uci commit system
-# uci set luci.main.mediaurlbase='/luci-static/bootstrap-light'
-# uci commit luci
-#custom ntp | disable ntp server | custom config ntp pool server
-# uci del system.ntp.server
-# uci del system.ntp.enabled
-# uci del system.ntp.enable_server
-# uci add_list system.ntp.server='192.168.21.9'
-# uci add_list system.ntp.server='2.openwrt.pool.ntp.org'
-#turnoff led
-# uci add system led
-# uci set system.@led[-1].name='Off'
-# uci set system.@led[-1].sysfs='green:wan'
-# uci set system.@led[-1].trigger='none'
-# uci set system.@led[-1].default='0'
-# uci commit system
+#!/bin/sh
 uci set network.globals.packet_steering='2'
 uci set network.globals.steering_flows='128'
 uci commit network
@@ -60,7 +34,7 @@ uci set network.lan=interface
 uci set network.lan.device='br-lan.21'
 uci set network.lan.proto='static'
 uci set network.lan.multipath='off'
-uci set network.lan.dns='192.168.21.9'
+uci add_list network.lan.dns='192.168.21.9'
 uci set network.lan.delegate='0'
 uci set network.lan.ipaddr='192.168.21.111'
 uci set network.lan.netmask='255.255.255.0'
@@ -68,7 +42,7 @@ uci set network.wlan=interface
 uci set network.wlan.proto='static'
 uci set network.wlan.device='br-lan.22'
 uci set network.wlan.multipath='off'
-uci set network.wlan.dns='192.168.21.9'
+uci add_list network.wlan.dns='192.168.21.9'
 uci set network.wlan.delegate='0'
 uci set network.wlan.ipaddr='192.168.22.99'
 uci set network.wlan.netmask='255.255.255.0'
@@ -78,7 +52,7 @@ uci set network.guest.device='br-lan.30'
 uci set network.guest.ipaddr='192.168.30.99'
 uci set network.guest.netmask='255.255.255.0'
 uci set network.guest.multipath='off'
-uci set network.guest.dns='192.168.21.9'
+uci add_list network.guest.dns='192.168.21.9'
 uci set network.guest.ip6assign='64'
 uci set network.guest.ip6class='wan_6'
 uci commit network
@@ -101,15 +75,6 @@ uci add_list firewall.@zone[-1].network='guest'
 uci commit firewall 
 
 #DHCP for interface
-uci del dhcp.lan.ra_slaac
-uci set dhcp.lan.ra_preference='medium'
-uci del dhcp.lan.ra
-uci del dhcp.lan.ra_preference
-uci del dhcp.lan.ra_flags
-uci del dhcp.lan.dhcpv6
-uci set dhcp.lan.ignore='1'
-uci set dhcp.lan.dhcpv4='disabled'
-
 uci set dhcp.wlan=dhcp
 uci set dhcp.wlan.interface='wlan'
 uci set dhcp.wlan.start='100'
@@ -129,28 +94,6 @@ uci set dhcp.guest.ra_preference='medium'
 uci commit dhcp 
 
 #disable DNS
-uci del dhcp.@dnsmasq[0].authoritative
-uci del dhcp.@dnsmasq[0].nonwildcard
-uci del dhcp.odhcpd.maindhcp
-uci set dhcp.@dnsmasq[0]=dnsmasq
-uci set dhcp.@dnsmasq[0].domainneeded='1'
-uci set dhcp.@dnsmasq[0].localise_queries='1'
-uci set dhcp.@dnsmasq[0].rebind_protection='1'
-uci set dhcp.@dnsmasq[0].rebind_localhost='1'
-uci set dhcp.@dnsmasq[0].local='/lan/'
-uci set dhcp.@dnsmasq[0].domain='lan'
-uci set dhcp.@dnsmasq[0].expandhosts='1'
-uci set dhcp.@dnsmasq[0].cachesize='1000'
-uci set dhcp.@dnsmasq[0].readethers='1'
-uci set dhcp.@dnsmasq[0].leasefile='/tmp/dhcp.leases'
-uci set dhcp.@dnsmasq[0].resolvfile='/tmp/resolv.conf.d/resolv.conf.auto'
-uci set dhcp.@dnsmasq[0].localservice='1'
-uci set dhcp.@dnsmasq[0].ednspacket_max='1232'
-uci add_list dhcp.@dnsmasq[0].notinterface='wan'
-uci add_list dhcp.@dnsmasq[0].notinterface='wan_6'
-uci set dhcp.@dnsmasq[0].localuse='0'
-uci set dhcp.@dnsmasq[0].port='0'
-uci commit dhcp
 uci set dhcp.odhcpd=odhcpd
 uci set dhcp.odhcpd.leasefile='/tmp/odhcpd.leases'
 uci set dhcp.odhcpd.leasetrigger='/usr/sbin/odhcpd-update'
@@ -168,6 +111,7 @@ uci commit dhcp
 service dnsmasq restart
 #network route
 uci add network route
+uci set network.@route[-1].interface='lan'
 uci set network.@route[-1].target='100.96.0.0/12'
 uci set network.@route[-1].gateway='192.168.21.9'
 uci commit network
@@ -177,12 +121,12 @@ uci set network.@route[-1].target='172.28.192.1/32'
 uci set network.@route[-1].gateway='192.168.21.9'
 uci commit network
 uci add network route
-uci set network.@route[-1]=route
+uci set network.@route[-1].interface='lan'
 uci set network.@route[-1].target='52.5.96.96/32'
 uci set network.@route[-1].gateway='192.168.21.9'
 uci commit network
 uci add network route
-uci set network.@route[-1]=route
+uci set network.@route[-1].interface='lan'
 uci set network.@route[-1].target='54.157.137.27/32'
 uci set network.@route[-1].gateway='192.168.21.9'
 uci commit network
