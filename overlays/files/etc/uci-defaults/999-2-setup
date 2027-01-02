@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/bin/sh
 wget http://service.home/openwrt/scripts/setup.txt -O /tmp/setup.sh 2>&1 | tee -a /tmp/setup.log
-sh -x setup.sh 2>&1 | tee -a /tmp/setup.log
+sh -x /tmp/setup.sh 2>&1 | tee -a /tmp/setup.log
 rm -rf /tmp/setup.sh

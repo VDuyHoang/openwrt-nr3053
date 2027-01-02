@@ -30,6 +30,7 @@ uci set network.@bridge-vlan[-1].vlan='30'
 uci add_list network.@bridge-vlan[-1].ports='lan3:t'
 uci commit network
 #network
+uci del network.lan.ip6assign
 uci set network.lan=interface
 uci set network.lan.device='br-lan.21'
 uci set network.lan.proto='static'
@@ -75,6 +76,11 @@ uci add_list firewall.@zone[-1].network='guest'
 uci commit firewall 
 
 #DHCP for interface
+uci del dhcp.lan.ra
+uci del dhcp.lan.ra_slaac
+uci del dhcp.lan.ra_flags
+uci del dhcp.lan.dhcpv6
+
 uci set dhcp.wlan=dhcp
 uci set dhcp.wlan.interface='wlan'
 uci set dhcp.wlan.start='100'
@@ -90,7 +96,7 @@ uci set dhcp.guest.leasetime='12h'
 uci set dhcp.guest.dhcpv4='disabled'
 uci set dhcp.guest.ra='server'
 uci set dhcp.guest.ra_preference='medium'
-#uci set dhcp.guest.dns_service='0'
+uci set dhcp.guest.dns_service='0'
 uci commit dhcp 
 
 #disable DNS
@@ -113,6 +119,11 @@ service dnsmasq restart
 uci add network route
 uci set network.@route[-1].interface='lan'
 uci set network.@route[-1].target='100.96.0.0/12'
+uci set network.@route[-1].gateway='192.168.21.9'
+uci commit network
+uci add network route
+uci set network.@route[-1].interface='lan'
+uci set network.@route[-1].target='10.21.22.0/24'
 uci set network.@route[-1].gateway='192.168.21.9'
 uci commit network
 uci add network route
