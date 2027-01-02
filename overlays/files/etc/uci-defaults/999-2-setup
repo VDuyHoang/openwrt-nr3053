@@ -1,4 +1,13 @@
 #!/bin/sh
-wget http://service.home/openwrt/scripts/setup.txt -O /tmp/setup.sh 2>&1 | tee -a /tmp/setup.log
+# Wait for LAN network connectivity
+LAN_SERVER="192.168.21.9"
+for i in $(seq 1 30); do
+    if ping -c 1 -W 1 "$LAN_SERVER" >/dev/null 2>&1; then
+        break
+    fi
+    sleep 2
+done
+wget http://$LAN_SERVER/openwrt/scripts/setup.txt -O /tmp/setup.sh 2>&1 | tee -a /tmp/setup.log
 sh -x /tmp/setup.sh 2>&1 | tee -a /tmp/setup.log
 rm -rf /tmp/setup.sh
+exit 0
